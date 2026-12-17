@@ -79,6 +79,13 @@ h2{font:700 22px/1.2 "Inter Tight","Noto Sans KR";margin:6px 0 12px}
 .pick.cur{border-color:var(--g);box-shadow:inset 0 0 0 2px var(--g)}
 .pick em{font-style:normal;font-size:13px;color:var(--mute);white-space:nowrap}.pick em.x{color:var(--coral)}
 .prog{font-size:14px;color:var(--mute)}
+table.pay{border-collapse:collapse;width:100%;min-width:max-content;font-size:15px}
+table.pay th,table.pay td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.pay th:first-child,table.pay td:first-child{text-align:left;position:sticky;left:0;background:var(--bg)}
+table.pay thead th{font-size:13px;color:var(--mute);font-weight:500}
+table.pay tfoot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0}
+table.pay input{width:92px;min-height:38px;text-align:right}table.pay input.adj{width:64px}
+.pay .neg{color:var(--coral)}
 .board td button .chip{cursor:grab;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 body.dragging,body.dragging *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
 td.dsrc .chip{opacity:.35}
@@ -194,7 +201,7 @@ function perms(a){if(a.length<2)return[a];const o=[];a.forEach((x,i)=>perms(a.fi
 let ui={tab:'board',day:(()=>{const x=(new Date().getDay()+6)%7;return x<ND?x:0})(),who:''};
 try{Object.assign(ui,JSON.parse(sessionStorage.getItem('acad-ui')||'{}'))}catch(e){}
 if(ui.day>=ND)ui.day=0;
-const h=location.hash.slice(1);if(h==='board'||h==='info'||h==='person'||h==='flow')ui.tab=h;else if(/^(teacher|student)-[A-Za-z0-9]+$/.test(h)){ui.tab='person';ui.who=h.split('-')[1]}
+const h=location.hash.slice(1);if(h==='board'||h==='info'||h==='person'||h==='flow'||h==='pay')ui.tab=h;else if(/^(teacher|student)-[A-Za-z0-9]+$/.test(h)){ui.tab='person';ui.who=h.split('-')[1]}
 let myId=null,userApi=null,names={},desktopApi=null,canEdit=false,mode='checking',artifact=null,saveTimer=null,dirty=false,hist=[];
 const keepUi=()=>{try{sessionStorage.setItem('acad-ui',JSON.stringify(ui))}catch(e){}};
 const root=document.getElementById('root');
@@ -229,7 +236,7 @@ function saveMeta(){if(!sync)return;try{localStorage.setItem(MK,JSON.stringify({
 function merge3(base,local,remote){const out=JSON.parse(JSON.stringify(remote));out.assign=out.assign||{};
   const ba=base.assign||{},la=local.assign||{};
   for(const k of new Set([...Object.keys(ba),...Object.keys(la)]))if(ba[k]!==la[k]){if(la[k])out.assign[k]=la[k];else delete out.assign[k]}
-  for(const f of ['teachers','students'])if(JSON.stringify(base[f])!==JSON.stringify(local[f]))out[f]=JSON.parse(JSON.stringify(local[f]));
+  for(const f of ['teachers','students','pay'])if(JSON.stringify(base[f])!==JSON.stringify(local[f]))out[f]=JSON.parse(JSON.stringify(local[f]));
   const seen=new Set((base.log||[]).map(l=>l.t+'|'+l.m));const add=(local.log||[]).filter(l=>!seen.has(l.t+'|'+l.m));
   out.log=[...add,...(out.log||[])].sort((a,b)=>b.t-a.t).slice(0,60);out.sample=false;return out}
 function adopt(doc){sync.rev=doc.rev;sync.base=doc.json;S=JSON.parse(doc.json);hist=[];dirty=false;try{localStorage.setItem(LSK,doc.json)}catch(e){}saveMeta()}
@@ -296,9 +303,9 @@ function render(){const an=analyze(S);keepUi();
   <div class="kpi ${an.tg?'bad':''}"><b class="num">${an.tg}</b><span>선생님 공강(교시)</span></div>
   <div class="kpi ${an.sdOk<an.sdAll?'bad':''}"><b class="num">${an.sdOk}/${an.sdAll}</b><span>학생 연강 정상(등원일 기준)</span></div>
   <div class="kpi ${conf?'bad':''}"><b class="num">${conf}</b><span>충돌${warnN?' · 주의 '+warnN:''}</span></div></div>
-  <nav>${[['board','주간 보드'],['flow','연강·공강 현황'],['person','개인별 시간표'],['info','선생님·학생 정보']].map(([k,l])=>`<button data-tab="${k}" aria-current="${ui.tab===k}">${l}</button>`).join('')}</nav></header><main id="m"></main>`;
+  <nav>${[['board','주간 보드'],['flow','연강·공강 현황'],['person','개인별 시간표'],['pay','급여 관리'],['info','선생님·학생 정보']].map(([k,l])=>`<button data-tab="${k}" aria-current="${ui.tab===k}">${l}</button>`).join('')}</nav></header><main id="m"></main>`;
   setStatus();const m=document.getElementById('m');
-  if(ui.tab==='board')m.innerHTML=boardHTML(an);else if(ui.tab==='flow')m.innerHTML=flowHTML(an);else if(ui.tab==='person')m.innerHTML=personHTML(an);else m.innerHTML=infoHTML();
+  if(ui.tab==='board')m.innerHTML=boardHTML(an);else if(ui.tab==='flow')m.innerHTML=flowHTML(an);else if(ui.tab==='person')m.innerHTML=personHTML(an);else if(ui.tab==='pay')m.innerHTML=payHTML();else m.innerHTML=infoHTML();
   wire(an);fillNames()}
 function boardHTML(an){const d=ui.day;
   const head=S.teachers.map(t=>{const arr=an.tDay[t.id+'|'+d];let real='';if(arr){const on=arr.map((v,p)=>v?p:-1).filter(p=>p>=0);real='실근무 '+fm(on[0])+'–'+fmEnd(on[on.length-1])}
@@ -402,6 +409,45 @@ function openCell(k){if(!canEdit)return;const[d,p,t]=k.split('|');const te=T(t);
     close();commit(()=>{if(sid)S.assign[k]=sid;else delete S.assign[k]},`${DAYS[d]} ${fm(+p)} ${te.name}: `+(sid?`${ST(sid)?.name||''} 배정`:`${ST(cur)?.name||''} 비움`))});
   el.querySelector('button')?.focus()}
 
+/* ---------- 급여 관리 ---------- */
+const won=n=>Math.round(n).toLocaleString('ko-KR');
+const thisMonth=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+function parseDays(txt,last){const out=new Set();String(txt||'').split(/[,\s]+/).forEach(x=>{const m=x.match(/^(\d{1,2})(?:-(\d{1,2}))?$/);if(!m)return;const a=+m[1],b=m[2]?+m[2]:a;for(let d=Math.min(a,b);d<=Math.max(a,b);d++)if(d>=1&&d<=last)out.add(d)});return out}
+function payCalc(month){
+  const[y,mo]=month.split('-').map(Number);const last=new Date(y,mo,0).getDate();
+  const pm=(S.pay&&S.pay.m&&S.pay.m[month])||{};const off=parseDays(pm.off,last);const tax=S.pay&&S.pay.tax!=null?+S.pay.tax:3.3;
+  const occ=[0,0,0,0,0];for(let d=1;d<=last;d++){if(off.has(d))continue;const wd=(new Date(y,mo-1,d).getDay()+6)%7;if(wd<ND)occ[wd]++}
+  const wk={};S.teachers.forEach(t=>wk[t.id]=Array(ND).fill(0));
+  for(const k in S.assign){const[d,,t]=k.split('|');if(wk[t]&&S.assign[k]&&ST(S.assign[k]))wk[t][+d]++}
+  const rows=S.teachers.map(t=>{const w=wk[t.id];const base=w.reduce((a,c,d)=>a+c*occ[d],0);const adj=+((pm.adj||{})[t.id])||0;
+    const cnt=Math.max(0,base+adj);const rate=+t.rate||0;const gross=cnt*rate;const tx=Math.round(gross*tax/100);
+    return{t,w,wsum:w.reduce((a,c)=>a+c,0),base,adj,cnt,rate,gross,tx,net:gross-tx}});
+  const tot=rows.reduce((a,r)=>({base:a.base+r.base,adj:a.adj+r.adj,cnt:a.cnt+r.cnt,gross:a.gross+r.gross,tx:a.tx+r.tx,net:a.net+r.net,wsum:a.wsum+r.wsum}),{base:0,adj:0,cnt:0,gross:0,tx:0,net:0,wsum:0});
+  return{rows,tot,occ,off,pm,tax,last}}
+function payHTML(){const month=ui.pm||(ui.pm=thisMonth());const c=payCalc(month);const dis=canEdit?'':'disabled';
+  const head=`<tr><th>선생님</th><th>수업단가(원/회)</th>${DAYS.map((x,d)=>`<th>${x}<br><small>${c.occ[d]}번</small></th>`).join('')}<th>주간 횟수</th><th>당월 횟수</th><th>가감(보강·결강)</th><th>정산 횟수</th><th>급여</th><th>공제 ${c.tax}%</th><th>실지급액</th></tr>`;
+  const body=c.rows.map(r=>`<tr><td><b>${esc(r.t.name)}</b> <small style="color:var(--mute)">${esc(r.t.subj)}</small></td>
+   <td><input type="number" min="0" step="500" value="${r.rate||''}" placeholder="0" data-rate="${r.t.id}" ${dis} aria-label="${esc(r.t.name)} 수업단가"></td>
+   ${r.w.map(n=>`<td class="num">${n}</td>`).join('')}<td class="num">${r.wsum}</td><td class="num">${r.base}</td>
+   <td><input class="adj" type="number" step="1" value="${r.adj||''}" placeholder="0" data-adj="${r.t.id}" ${dis} aria-label="${esc(r.t.name)} 횟수 가감"></td>
+   <td class="num"><b>${r.cnt}</b></td><td class="num">${won(r.gross)}</td><td class="num ${r.tx?'neg':''}">${r.tx?'-'+won(r.tx):'0'}</td><td class="num"><b>${won(r.net)}</b></td></tr>`).join('');
+  const t=c.tot;const foot=`<tr><td>합계</td><td></td>${DAYS.map(()=>'<td></td>').join('')}<td class="num">${t.wsum}</td><td class="num">${t.base}</td><td class="num">${t.adj||0}</td><td class="num">${t.cnt}</td><td class="num">${won(t.gross)}</td><td class="num">${t.tx?'-'+won(t.tx):'0'}</td><td class="num">${won(t.net)}</td></tr>`;
+  const noRate=c.rows.filter(r=>!r.rate).length;
+  return`<div class="bar"><label for="pm" style="font-size:14px;color:var(--mute)">정산 월</label><input type="month" id="pm" value="${month}" aria-label="정산 월">
+   <label for="poff" style="font-size:14px;color:var(--mute)">휴무일(일)</label><input id="poff" value="${esc(c.pm.off||'')}" placeholder="예: 5, 24-26" style="width:130px" ${dis} aria-label="휴무일">
+   <label for="ptax" style="font-size:14px;color:var(--mute)">공제율(%)</label><input type="number" id="ptax" min="0" max="50" step="0.1" value="${c.tax}" style="width:80px" ${dis} aria-label="공제율">
+   <span class="spacer"></span><button class="btn" id="payCsv">엑셀용 CSV 내보내기</button></div>
+  <div class="kpis" style="margin:0 0 14px"><div class="kpi"><b class="num">${t.cnt}회</b><span>${month.replace('-','년 ')}월 정산 수업</span></div><div class="kpi"><b class="num">${won(t.gross)}원</b><span>총 급여(공제 전)</span></div><div class="kpi"><b class="num">${won(t.tx)}원</b><span>공제 합계</span></div><div class="kpi"><b class="num">${won(t.net)}원</b><span>총 실지급액</span></div></div>
+  ${noRate?`<p class="note" style="color:var(--coral)">수업단가가 비어 있는 선생님이 ${noRate}명 있습니다(급여 0원으로 계산).</p>`:''}
+  <div class="scroll"><table class="pay"><thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>
+  <p class="note">당월 횟수 = 현재 주간 시간표에 배정된 수업 수 × 그 달의 해당 요일 날짜 수(휴무일 제외). 수업 1회 = 1교시(50분)입니다. 공휴일·방학은 '휴무일'에 날짜를 넣고(여러 날은 쉼표, 연속은 24-26), 보강·결강처럼 시간표와 다르게 진행한 수업은 '가감'에 +/- 횟수로 넣으세요. 공제율은 3.3%(원천징수) 등 학원 기준으로 바꾸세요.</p>
+  <p class="note">이 정산은 현재 시간표로 계산합니다. 시간표를 바꾸면 지난달 금액도 함께 바뀌니, 정산이 끝난 달은 CSV로 내보내 보관하세요. 공유 링크를 가진 사람은 단가·급여도 볼 수 있습니다.</p>`}
+function payCsv(){const month=ui.pm||thisMonth();const c=payCalc(month);const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const hd=['선생님','과목','수업단가',...DAYS.map(d=>'주간 '+d),'주간 횟수','당월 횟수','가감','정산 횟수','급여','공제','실지급액'];
+  const ln=[hd,...c.rows.map(r=>[r.t.name,r.t.subj,r.rate,...r.w,r.wsum,r.base,r.adj,r.cnt,r.gross,r.tx,r.net]),['합계','','',...DAYS.map(()=>''),c.tot.wsum,c.tot.base,c.tot.adj,c.tot.cnt,c.tot.gross,c.tot.tx,c.tot.net]].map(r=>r.map(q).join(',')).join('\r\n');
+  const fn='급여정산_'+month+'.csv',txt='﻿'+ln;
+  if(window.Android&&window.Android.saveBackup){window.Android.saveBackup(fn,txt);return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function runAuto(md){const pr=document.getElementById('prog');if(pr)pr.textContent='최적안 계산 중…';
   setTimeout(()=>{const r=autoSchedule(S,md,md==='all'?40:25);commit(()=>{S.assign=r.assign},md==='all'?'전체 재배정':'남은 수업 자동 배정')},30)}
 function wire(an){
@@ -409,6 +455,12 @@ function wire(an){
   root.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{ui.day=+b.dataset.day;render()});
   root.querySelectorAll('[data-cell]').forEach(b=>b.onclick=()=>{if(Date.now()-dragEndAt<400)return;openCell(b.dataset.cell)});
   const g=id=>document.getElementById(id);
+  if(g('pm'))g('pm').onchange=e=>{ui.pm=e.target.value||thisMonth();render()};
+  if(g('poff'))g('poff').onchange=e=>{const m=ui.pm||thisMonth();commit(()=>{const p=S.pay||={tax:3.3,m:{}};p.m||={};(p.m[m]||={}).off=e.target.value.trim()},m+' 휴무일 변경')};
+  if(g('ptax'))g('ptax').onchange=e=>commit(()=>{(S.pay||={tax:3.3,m:{}}).tax=Math.max(0,Math.min(50,+e.target.value||0))},'공제율 변경');
+  root.querySelectorAll('[data-rate]').forEach(x=>x.onchange=()=>commit(()=>{T(x.dataset.rate).rate=Math.max(0,Math.round(+x.value||0))},T(x.dataset.rate).name+' 수업단가 변경'));
+  root.querySelectorAll('[data-adj]').forEach(x=>x.onchange=()=>{const m=ui.pm||thisMonth();commit(()=>{const p=S.pay||={tax:3.3,m:{}};p.m||={};const pm=p.m[m]||={};(pm.adj||={})[x.dataset.adj]=Math.round(+x.value||0)},T(x.dataset.adj).name+' '+m+' 횟수 가감')});
+  if(g('payCsv'))g('payCsv').onclick=payCsv;
   if(g('autoFill'))g('autoFill').onclick=()=>runAuto('fill');
   if(g('autoAll'))g('autoAll').onclick=()=>runAuto('all');
   if(g('undo'))g('undo').onclick=()=>{if(!hist.length)return;S=JSON.parse(hist.pop());S.log=[{u:myId,n:myName||undefined,t:Date.now(),m:'실행 취소'},...(S.log||[])].slice(0,60);dirty=true;render();queueSave()};
